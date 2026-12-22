@@ -214,11 +214,32 @@ describe("resolveNewThreadEnvMode", () => {
     null,
   );
   const newProject = {
+    projectId,
     projectSettings: worktreeEnvironment,
     workspaceRoot: "/data/projects/pinball-stats",
     newProjectsRoot: "/data/projects/",
     projectHasThreads: false,
   };
+
+  it("keeps the worktree default for clones sharing the new project directory", () => {
+    const shared = {
+      ...newProject,
+      projectSettings: resolveProjectSettings(
+        {
+          ...DEFAULT_SERVER_SETTINGS,
+          addProjectBaseDirectory: "/data/projects",
+          defaultThreadEnvMode: "worktree",
+        },
+        projectId,
+        null,
+        null,
+      ),
+    };
+    expect(resolveNewThreadEnvMode(shared)).toBe("worktree");
+    expect(
+      resolveNewThreadEnvMode({ ...shared, projectId: ProjectId.make("named-project-123") }),
+    ).toBe("local");
+  });
 
   it("starts a new project's first thread in its checkout", () => {
     expect(resolveNewThreadEnvMode(newProject)).toBe("local");

@@ -93,6 +93,7 @@ const withScratch = <A, E>(
   }) => Effect.Effect<
     A,
     E,
+    | ServerSettings.ServerSettingsService
     | ManagedProjectFolders.ManagedProjectFolders
     | ProjectService.ProjectService
     | GitWorkflow.GitWorkflowService
@@ -397,6 +398,11 @@ it.effect("starts a named project as a committed repository, and suffixes a take
 
         assert.equal(first.workspaceRoot, path.join(root, "pinball-stats"));
         assert.equal(second.workspaceRoot, path.join(root, "pinball-stats-2"));
+        const settings = yield* ServerSettings.ServerSettingsService;
+        const dev = path.join(baseDir, "dev");
+        yield* settings.updateSettings({ addProjectBaseDirectory: dev });
+        const custom = yield* folders.createNamedProject({ name: "Pinball Stats" });
+        assert.equal(custom.workspaceRoot, path.join(dev, "pinball-stats"));
         assert.isUndefined(first.commitError);
         const project = Option.getOrThrow(yield* projects.getById(first.projectId));
         assert.equal(project.title, "Pinball Stats");

@@ -411,6 +411,7 @@ const withLateConfigDiscovery = <E, R>(
   directEndpoints: Pick<DirectEndpoints.DirectEndpoints["Service"], "resolve">,
   environmentLabel: Effect.Effect<string>,
   scratchRoot: Effect.Effect<Option.Option<string>>,
+  resolveProjectsRoot: (directory: string) => string,
   options?: { readonly discoveryDeltas?: boolean },
 ) => {
   const discoveryDeltas = options?.discoveryDeltas === true;
@@ -547,9 +548,15 @@ const withLateConfigDiscovery = <E, R>(
           case "providerStatuses":
             return [{ ...current, providers: event.payload.providers }, [event]];
           case "settingsUpdatedWithLabel": {
-            const updated = { ...current, settings: event.event.payload.settings };
-            if (event.label === current.environment.label) return [updated, [event.event]];
-            // Clients read the environment's label from snapshots, so a rename resends one.
+            const settings = event.event.payload.settings;
+            const newProjectsRoot = resolveProjectsRoot(settings.addProjectBaseDirectory);
+            const updated = { ...current, settings, newProjectsRoot };
+            // Both the label and the creation path travel only on snapshots.
+            if (
+              event.label === current.environment.label &&
+              newProjectsRoot === current.newProjectsRoot
+            )
+              return [updated, [event.event]];
             const next = {
               ...updated,
               environment: { ...current.environment, label: event.label },
@@ -2274,6 +2281,15 @@ export const layerServerConfigWsRpc = (options: {
       const secretResolver = yield* SecretResolver.SecretResolver;
       const projectService = yield* ProjectService.ProjectService;
       const managedFolders = yield* ManagedProjectFolders.ManagedProjectFolders;
+      const projectPath = yield* Path.Path;
+      const home = yield* HostProcess.HomeDirectory;
+      const resolveProjectsRoot = (directory: string) =>
+        ManagedProjectFolders.resolveNamedProjectsRoot(
+          projectPath,
+          home,
+          managedFolders.namedProjectsRoot,
+          directory,
+        );
       const serverEnvironment = yield* ServerEnvironment.ServerEnvironment;
       const serverAuth = yield* EnvironmentAuth.EnvironmentAuth;
       const eventLoopMonitor = yield* EventLoopMonitor.EventLoopMonitor;
@@ -2376,7 +2392,7 @@ export const layerServerConfigWsRpc = (options: {
           auth,
           cwd: config.cwd,
           hostname: yield* HostProcess.Hostname,
-          homeDirectory: yield* HostProcess.HomeDirectory,
+          homeDirectory: home,
           keybindingsConfigPath: config.keybindingsConfigPath,
           keybindings: keybindingsConfig.keybindings,
           issues: keybindingsConfig.issues,
@@ -2444,7 +2460,7 @@ export const layerServerConfigWsRpc = (options: {
             onNone: () => ({}),
             onSome: (root) => ({ scratchWorkspaceRoot: root }),
           }),
-          newProjectsRoot: managedFolders.namedProjectsRoot,
+          newProjectsRoot: resolveProjectsRoot(settings.addProjectBaseDirectory),
           ...(lastEventLoopStall === undefined ? {} : { lastEventLoopStall }),
           serverTime: DateTime.formatIso(yield* DateTime.now),
         };
@@ -2806,6 +2822,7 @@ export const layerServerConfigWsRpc = (options: {
                 { resolve: () => directDiscovery.settled },
                 serverEnvironment.getDescriptor.pipe(Effect.map((descriptor) => descriptor.label)),
                 managedFolders.settledScratchRoot,
+                resolveProjectsRoot,
                 { discoveryDeltas: input.discoveryDeltas === true },
               );
               const knownConfigMatched =

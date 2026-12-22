@@ -243,8 +243,11 @@ export function mergeProjectDisabledSkills(
   return [...disabled.values()].sort();
 }
 
+export const NAMED_PROJECT_ID_PREFIX = "named-project-";
+
 /** New name-only projects use their checkout until the first thread, even when the default is worktree. */
 export function resolveNewThreadEnvMode(input: {
+  readonly projectId: ProjectId | null;
   readonly projectSettings: ResolvedProjectSettings<ResolvedServerSettings>;
   readonly workspaceRoot: string | null;
   readonly newProjectsRoot: string | null | undefined;
@@ -260,6 +263,9 @@ export function resolveNewThreadEnvMode(input: {
   ) {
     return configured;
   }
+  if (input.projectId?.startsWith(NAMED_PROJECT_ID_PREFIX)) return "local";
+  // A configured folder also contains clones. Only the original managed root identifies legacy projects.
+  if (input.projectSettings.settings.addProjectBaseDirectory.trim()) return configured;
   const root = normalizeProjectPathForComparison(input.newProjectsRoot);
   const folder = normalizeProjectPathForComparison(input.workspaceRoot);
   const separator = isWindowsAbsolutePath(root) ? "\\" : "/";

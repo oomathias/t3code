@@ -215,6 +215,7 @@ export function createNewThreadHandler(router: AnyRouter) {
       });
     const envModeFor = (projectFile: T3ProjectFile | null): DraftThreadEnvMode =>
       resolveNewThreadEnvMode({
+        projectId: project?.id ?? null,
         projectSettings: resolveProjectSettings(
           targetServerSettings,
           project?.id ?? null,

@@ -7,7 +7,14 @@ import {
   type ThreadId,
   VcsProcessSpawnError,
 } from "@t3tools/contracts";
-import { foldLatinDiacritics, newProjectFolderName } from "@t3tools/shared/path";
+import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
+import * as HostProcess from "@t3tools/shared/HostProcess";
+import {
+  foldLatinDiacritics,
+  isExplicitRelativePath,
+  newProjectFolderName,
+} from "@t3tools/shared/path";
+import { NAMED_PROJECT_ID_PREFIX } from "@t3tools/shared/projectSettings";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -26,6 +33,7 @@ import * as Schema from "effect/Schema";
 
 import * as ServerConfig from "../config.ts";
 import * as GitWorkflow from "../git/GitWorkflowService.ts";
+import * as ServerSettings from "../serverSettings.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as ProjectService from "./ProjectService.ts";
 
@@ -236,8 +244,22 @@ const isGitMissing = (error: GitManagerServiceError) =>
   PlatformError.isPlatformError(error.cause.cause) &&
   error.cause.cause.reason._tag === "NotFound";
 
+export function resolveNamedProjectsRoot(
+  path: Path.Path,
+  home: string,
+  fallback: string,
+  setting: string,
+) {
+  const directory = setting.trim();
+  if (!directory) return fallback;
+  if (isExplicitRelativePath(directory)) return home;
+  return path.resolve(home, expandHomePath(directory, home));
+}
+
 const make = Effect.gen(function* () {
   const config = yield* ServerConfig.ServerConfig;
+  const settings = yield* ServerSettings.ServerSettingsService;
+  const home = yield* HostProcess.HomeDirectory;
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const gitWorkflow = yield* GitWorkflow.GitWorkflowService;
@@ -410,11 +432,20 @@ const make = Effect.gen(function* () {
     );
   });
 
-  const namedProjectsRoot = path.resolve(config.baseDir, "projects");
+  const defaultRoot = path.resolve(config.baseDir, "projects");
 
   const claimNamedFolder = Effect.fn("ManagedProjectFolders.claimNamedFolder")(function* (
     name: string,
   ) {
+    const current = yield* settings.getSettings.pipe(
+      Effect.mapError((cause) => new NamedProjectFolderError({ folder: defaultRoot, cause })),
+    );
+    const namedProjectsRoot = resolveNamedProjectsRoot(
+      path,
+      home,
+      defaultRoot,
+      current.addProjectBaseDirectory,
+    );
     yield* fileSystem
       .makeDirectory(namedProjectsRoot, { recursive: true })
       .pipe(
@@ -507,7 +538,7 @@ const make = Effect.gen(function* () {
     const project = yield* projects
       .create({
         commandId: CommandId.make(`named-project:${id}`),
-        projectId: ProjectId.make(id),
+        projectId: ProjectId.make(NAMED_PROJECT_ID_PREFIX + id),
         title: input.name,
         workspaceRoot,
         ...(input.scripts === undefined ? {} : { scripts: input.scripts }),
@@ -541,7 +572,7 @@ const make = Effect.gen(function* () {
     ensureScratchProject,
     isScratchProject,
     folderForThread,
-    namedProjectsRoot,
+    namedProjectsRoot: defaultRoot,
     createNamedProject,
   });
 });

@@ -2004,6 +2004,16 @@ it.effect.each([
       if (resolvedEditors.type !== "snapshot") return yield* Effect.die("Missing editors");
       assert.deepEqual(resolvedEditors.config.availableEditors, ["file-manager"]);
       assert.equal(resolvedEditors.config.shellRevealInFileManagerKind, "file-explorer");
+      yield* acknowledge;
+      yield* settings.updateSettings({ addProjectBaseDirectory: "~" });
+      const changed = yield* Queue.take(responses);
+      if (changed.type !== "snapshot") return yield* Effect.die("Missing updated project root");
+      assert.equal(changed.config.newProjectsRoot, changed.config.homeDirectory);
+      yield* acknowledge;
+      yield* settings.updateSettings({ addProjectBaseDirectory: "" });
+      const reset = yield* Queue.take(responses);
+      if (reset.type !== "snapshot") return yield* Effect.die("Missing default project root");
+      assert.equal(reset.config.newProjectsRoot, snapshot.config.newProjectsRoot);
       assert.deepEqual(
         resolvedEditors.config.keybindings,
         omitKeybindings ? [] : latestKeybindings.keybindings,
