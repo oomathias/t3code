@@ -2281,15 +2281,12 @@ export const layerServerConfigWsRpc = (options: {
       const secretResolver = yield* SecretResolver.SecretResolver;
       const projectService = yield* ProjectService.ProjectService;
       const managedFolders = yield* ManagedProjectFolders.ManagedProjectFolders;
-      const projectPath = yield* Path.Path;
       const home = yield* HostProcess.HomeDirectory;
-      const resolveProjectsRoot = (directory: string) =>
-        ManagedProjectFolders.resolveNamedProjectsRoot(
-          projectPath,
-          home,
-          managedFolders.namedProjectsRoot,
-          directory,
-        );
+      const resolveProjectsRoot = ManagedProjectFolders.projectsRootResolver(
+        yield* Path.Path,
+        home,
+        managedFolders.namedProjectsRoot,
+      );
       const serverEnvironment = yield* ServerEnvironment.ServerEnvironment;
       const serverAuth = yield* EnvironmentAuth.EnvironmentAuth;
       const eventLoopMonitor = yield* EventLoopMonitor.EventLoopMonitor;

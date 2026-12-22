@@ -2004,21 +2004,23 @@ it.effect.each([
       if (resolvedEditors.type !== "snapshot") return yield* Effect.die("Missing editors");
       assert.deepEqual(resolvedEditors.config.availableEditors, ["file-manager"]);
       assert.equal(resolvedEditors.config.shellRevealInFileManagerKind, "file-explorer");
-      yield* acknowledge;
-      yield* settings.updateSettings({ addProjectBaseDirectory: "~" });
-      const changed = yield* Queue.take(responses);
-      if (changed.type !== "snapshot") return yield* Effect.die("Missing updated project root");
-      assert.equal(changed.config.newProjectsRoot, changed.config.homeDirectory);
-      yield* acknowledge;
-      yield* settings.updateSettings({ addProjectBaseDirectory: "" });
-      const reset = yield* Queue.take(responses);
-      if (reset.type !== "snapshot") return yield* Effect.die("Missing default project root");
-      assert.equal(reset.config.newProjectsRoot, snapshot.config.newProjectsRoot);
       assert.deepEqual(
         resolvedEditors.config.keybindings,
         omitKeybindings ? [] : latestKeybindings.keybindings,
       );
       yield* acknowledge;
+      for (const addProjectBaseDirectory of ["~", "./dev", "~", ""]) {
+        yield* settings.updateSettings({ addProjectBaseDirectory });
+        const event = yield* Queue.take(responses);
+        if (event.type !== "snapshot") return yield* Effect.die("Missing updated project root");
+        assert.equal(
+          event.config.newProjectsRoot,
+          addProjectBaseDirectory === "~"
+            ? snapshot.config.homeDirectory
+            : snapshot.config.newProjectsRoot,
+        );
+        yield* acknowledge;
+      }
       yield* server.write(0, { _tag: "Interrupt", requestId, interruptors: [] });
       if (direct) yield* Deferred.await(directStopped);
     }).pipe(Effect.provide(Layer.fresh(layerConfigSources))),

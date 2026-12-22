@@ -20,7 +20,11 @@ import {
   type WorktreeCleanupRules,
 } from "@t3tools/contracts";
 import { readCustomModelEntries } from "./model.ts";
-import { isWindowsAbsolutePath, normalizeProjectPathForComparison } from "./path.ts";
+import {
+  isExplicitRelativePath,
+  isWindowsAbsolutePath,
+  normalizeProjectPathForComparison,
+} from "./path.ts";
 import { fallbackTextGenerationModelSelection } from "./serverSettings.ts";
 
 export type ProjectSettingSource = "environment" | "project" | "t3.json";
@@ -243,6 +247,12 @@ export function mergeProjectDisabledSkills(
   return [...disabled.values()].sort();
 }
 
+// Name-only creation has no active checkout for ./ or ../ paths.
+export function namedProjectBaseDirectory(setting: string) {
+  const directory = setting.trim();
+  return isExplicitRelativePath(directory) ? "" : directory;
+}
+
 export const NAMED_PROJECT_ID_PREFIX = "named-project-";
 
 /** New name-only projects use their checkout until the first thread, even when the default is worktree. */
@@ -265,7 +275,8 @@ export function resolveNewThreadEnvMode(input: {
   }
   if (input.projectId?.startsWith(NAMED_PROJECT_ID_PREFIX)) return "local";
   // A configured folder also contains clones. Only the original managed root identifies legacy projects.
-  if (input.projectSettings.settings.addProjectBaseDirectory.trim()) return configured;
+  if (namedProjectBaseDirectory(input.projectSettings.settings.addProjectBaseDirectory))
+    return configured;
   const root = normalizeProjectPathForComparison(input.newProjectsRoot);
   const folder = normalizeProjectPathForComparison(input.workspaceRoot);
   const separator = isWindowsAbsolutePath(root) ? "\\" : "/";

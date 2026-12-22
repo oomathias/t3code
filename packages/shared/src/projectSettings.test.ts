@@ -224,16 +224,10 @@ describe("resolveNewThreadEnvMode", () => {
   it("keeps the worktree default for clones sharing the new project directory", () => {
     const shared = {
       ...newProject,
-      projectSettings: resolveProjectSettings(
-        {
-          ...DEFAULT_SERVER_SETTINGS,
-          addProjectBaseDirectory: "/data/projects",
-          defaultThreadEnvMode: "worktree",
-        },
-        projectId,
-        null,
-        null,
-      ),
+      projectSettings: {
+        ...worktreeEnvironment,
+        settings: { ...worktreeEnvironment.settings, addProjectBaseDirectory: "/data/projects" },
+      },
     };
     expect(resolveNewThreadEnvMode(shared)).toBe("worktree");
     expect(

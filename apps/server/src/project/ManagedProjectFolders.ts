@@ -9,12 +9,11 @@ import {
 } from "@t3tools/contracts";
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import { foldLatinDiacritics, newProjectFolderName } from "@t3tools/shared/path";
 import {
-  foldLatinDiacritics,
-  isExplicitRelativePath,
-  newProjectFolderName,
-} from "@t3tools/shared/path";
-import { NAMED_PROJECT_ID_PREFIX } from "@t3tools/shared/projectSettings";
+  NAMED_PROJECT_ID_PREFIX,
+  namedProjectBaseDirectory,
+} from "@t3tools/shared/projectSettings";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -244,17 +243,11 @@ const isGitMissing = (error: GitManagerServiceError) =>
   PlatformError.isPlatformError(error.cause.cause) &&
   error.cause.cause.reason._tag === "NotFound";
 
-export function resolveNamedProjectsRoot(
-  path: Path.Path,
-  home: string,
-  fallback: string,
-  setting: string,
-) {
-  const directory = setting.trim();
-  if (!directory) return fallback;
-  if (isExplicitRelativePath(directory)) return home;
-  return path.resolve(home, expandHomePath(directory, home));
-}
+export const projectsRootResolver =
+  (path: Path.Path, home: string, fallback: string) => (setting: string) => {
+    const directory = namedProjectBaseDirectory(setting);
+    return directory ? path.resolve(home, expandHomePath(directory, home)) : fallback;
+  };
 
 const make = Effect.gen(function* () {
   const config = yield* ServerConfig.ServerConfig;
@@ -433,6 +426,7 @@ const make = Effect.gen(function* () {
   });
 
   const defaultRoot = path.resolve(config.baseDir, "projects");
+  const resolveProjectsRoot = projectsRootResolver(path, home, defaultRoot);
 
   const claimNamedFolder = Effect.fn("ManagedProjectFolders.claimNamedFolder")(function* (
     name: string,
@@ -440,12 +434,7 @@ const make = Effect.gen(function* () {
     const current = yield* settings.getSettings.pipe(
       Effect.mapError((cause) => new NamedProjectFolderError({ folder: defaultRoot, cause })),
     );
-    const namedProjectsRoot = resolveNamedProjectsRoot(
-      path,
-      home,
-      defaultRoot,
-      current.addProjectBaseDirectory,
-    );
+    const namedProjectsRoot = resolveProjectsRoot(current.addProjectBaseDirectory);
     yield* fileSystem
       .makeDirectory(namedProjectsRoot, { recursive: true })
       .pipe(
